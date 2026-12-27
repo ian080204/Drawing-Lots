@@ -1,0 +1,115 @@
+{
+  "entities": {
+    "ShareSnapshot": {
+      "title": "ShareSnapshot",
+      "description": "A shareable classroom grouping snapshot accessed read-only by students via exact shareCode and managed exclusively by the owning teacher.",
+      "type": "object",
+      "properties": {
+        "shareCode": {
+          "type": "string",
+          "description": "Random URL-safe share identifier matching the document ID.",
+          "minLength": 6,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the teacher who owns this share snapshot.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Classroom session title shown to students.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "mode": {
+          "type": "string",
+          "description": "Grouping mode used for this snapshot.",
+          "enum": ["even", "custom"]
+        },
+        "status": {
+          "type": "string",
+          "description": "Lifecycle status of the share link; revoked is terminal.",
+          "enum": ["active", "revoked"]
+        },
+        "students": {
+          "type": "array",
+          "description": "Bounded roster of student objects ({id, name}). Maximum 150 students."
+        },
+        "groups": {
+          "type": "array",
+          "description": "Bounded list of group objects ({groupName, targetSize, members}). Maximum 60 groups."
+        },
+        "extraColumns": {
+          "type": "array",
+          "description": "Optional custom column headers configured for Excel export. Maximum 20 columns."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "shareCode",
+        "ownerId",
+        "title",
+        "mode",
+        "status",
+        "students",
+        "groups",
+        "extraColumns",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TeacherProfile": {
+      "title": "TeacherProfile",
+      "description": "Private pointer storing a teacher's currently active shareCode across reloads.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "activeShareCode": {
+          "type": "string",
+          "description": "Currently active shareCode owned by this teacher, or empty string if revoked.",
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["ownerId", "activeShareCode", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/shares/{shareCode}": {
+      "schema": {
+        "$ref": "#/entities/ShareSnapshot"
+      },
+      "description": "Publicly gettable (by exact unguessable shareCode only) grouping snapshots; mutations and list queries restricted to the owning verified teacher."
+    },
+    "/teacherProfiles/{userId}": {
+      "schema": {
+        "$ref": "#/entities/TeacherProfile"
+      },
+      "description": "Private owner-only record remembering the teacher's active share link."
+    }
+  }
+}

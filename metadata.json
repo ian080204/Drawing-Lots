@@ -1,0 +1,6 @@
+{
+  "name": "分組抽籤室",
+  "description": "專為課堂投影與手機檢視設計的分組抽籤工具，支援平均與自訂人數分組、輪盤與爬梯子動畫、QR Code 分享及自訂欄位 Excel 匯出。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

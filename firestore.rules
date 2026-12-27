@@ -1,0 +1,187 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShareCode(code) {
+      return code is string
+        && code.size() >= 6
+        && code.size() <= 24
+        && code.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidStudentsList(items) {
+      return items is list
+        && items.size() <= 150
+        && (items.size() == 0 || items[0] is map);
+    }
+
+    function isValidGroupsList(items) {
+      return items is list
+        && items.size() <= 60
+        && (items.size() == 0 || items[0] is map);
+    }
+
+    function isValidExtraColumns(items) {
+      return items is list
+        && items.size() <= 20
+        && (items.size() == 0 || (items[0] is string && items[0].size() <= 60));
+    }
+
+    function isValidShareSnapshot(data, shareCode) {
+      return data.keys().hasAll([
+          'shareCode',
+          'ownerId',
+          'title',
+          'mode',
+          'status',
+          'students',
+          'groups',
+          'extraColumns',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'shareCode',
+          'ownerId',
+          'title',
+          'mode',
+          'status',
+          'students',
+          'groups',
+          'extraColumns',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidShareCode(data.shareCode)
+        && data.shareCode == shareCode
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && (data.mode == 'even' || data.mode == 'custom')
+        && (data.status == 'active' || data.status == 'revoked')
+        && isValidStudentsList(data.students)
+        && isValidGroupsList(data.groups)
+        && isValidExtraColumns(data.extraColumns)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeacherProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'activeShareCode', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'activeShareCode', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.activeShareCode is string
+        && data.activeShareCode.size() <= 24
+        && (data.activeShareCode == '' || isValidShareCode(data.activeShareCode))
+        && data.updatedAt is timestamp;
+    }
+
+    match /shares/{shareCode} {
+      allow get: if isValidShareCode(shareCode);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidShareCode(shareCode)
+        && isValidShareSnapshot(incoming(), shareCode)
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidShareSnapshot(incoming(), shareCode)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid
+        && existing().status == 'active'
+        && incoming().ownerId == existing().ownerId
+        && incoming().shareCode == existing().shareCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().status == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title',
+              'mode',
+              'students',
+              'groups',
+              'extraColumns',
+              'updatedAt'
+            ])
+          )
+          ||
+          (
+            incoming().status == 'revoked'
+            && incoming().students.size() == 0
+            && incoming().groups.size() == 0
+            && incoming().extraColumns.size() == 0
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'students',
+              'groups',
+              'extraColumns',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidShareCode(shareCode)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    match /teacherProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid;
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidTeacherProfile(incoming(), userId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidTeacherProfile(incoming(), userId)
+        && isVerifiedUser()
+        && userId == request.auth.uid
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'activeShareCode',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(userId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}
